@@ -30,12 +30,12 @@ class SupplyType:
     high: float
 
 
-# Measured at the servo (Present_Voltage). Standard SO-101 kits are 7.4 V servos on a 5 V supply;
-# the 12 V servo option needs a 12 V 5 A+ supply. The leader arm is always 7.4 V / 5 V.
+# Measured at the servo (Present_Voltage). All 12 servos of this arm are 7.4 V models on 5 V supplies.
+# The 12 V entry exists only so that a wrong adapter is named correctly.
 SUPPLIES = [
     SupplyType("5 V supply", "7.4 V STS3215 (standard follower, every leader)", 4.3, 6.8),
     SupplyType("7.4 V battery/supply", "7.4 V STS3215", 6.8, 8.6),
-    SupplyType("12 V supply", "12 V STS3215 (high-torque follower)", 10.5, 13.5),
+    SupplyType("12 V supply", "WRONG for this arm: can burn its servos", 10.5, 13.5),
 ]
 
 

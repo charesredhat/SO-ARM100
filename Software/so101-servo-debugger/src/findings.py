@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field
 from enum import IntEnum
 
@@ -37,3 +38,10 @@ def print_findings(findings: list[Finding]) -> None:
 
 def worst(findings: list[Finding]) -> Severity:
     return max((f.severity for f in findings), default=Severity.OK)
+
+
+def print_power_warning() -> None:
+    """White on red in a terminal, plain text in a pipe or log."""
+    red, off = ("\033[1;97;41m", "\033[0m") if sys.stdout.isatty() else ("", "")
+    for line in ("", "  DANGER: DO NOT PLUG IN A 12 V ADAPTER", "  Both arms use 5 V ONLY. 12 V can burn the servos.", ""):
+        print(f"{red}{line:<54}{off}")

@@ -7,4 +7,4 @@ pyserial>=3.5
 #   mypy --strict src tests
 
 # LeRobot itself goes in its own environment (see TROUBLESHOOTING.md step 2):
-#   pip install 'lerobot[feetech]'
+#   uv pip install 'lerobot[core_scripts,feetech]'  (Python 3.12, not 3.14)

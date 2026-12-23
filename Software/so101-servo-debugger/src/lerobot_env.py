@@ -27,7 +27,7 @@ PROBE = ("import importlib.metadata as m, sys; v = m.version('lerobot'); "
 
 def candidate_pythons() -> list[Path]:
     home = Path.home()
-    paths = [home / "lerobot-env/bin/python", home / ".venv/bin/python",
+    paths = [home / ".venvs/so101/bin/python", home / "lerobot-env/bin/python", home / ".venv/bin/python",
              home / "miniconda3/envs/lerobot/bin/python", home / "anaconda3/envs/lerobot/bin/python"]
     if os.environ.get("VIRTUAL_ENV"):
         paths.insert(0, Path(os.environ["VIRTUAL_ENV"]) / "bin/python")
@@ -73,24 +73,24 @@ def check_installs() -> list[Finding]:
                 Severity.ERROR, f"LeRobot {version} in {where} predates the Feetech position-overflow fix",
                 "Builds before 0.6.0 could read wrong positions and before 0.6.1 stalled on one failed read: "
                 "both show up as small jerky movements.",
-                ["Make a fresh environment: python3 -m venv ~/lerobot-env && ~/lerobot-env/bin/pip install 'lerobot[feetech]'",
+                ["Make a fresh environment on Python 3.12: see TROUBLESHOOTING.md, step 2.",
                  "Then delete the old calibration and recalibrate (see the calibration check)."]))
         elif v < RETRY_FIX:
             findings.append(Finding(
                 Severity.WARNING, f"LeRobot {version} in {where} does not retry failed bus reads",
                 "Teleop stalls or crashes with \"Failed to sync read 'Present_Position'\" when several joints move.",
-                ["pip install -U 'lerobot[feetech]'  (0.6.1 or newer)"]))
+                ["uv pip install -U 'lerobot[core_scripts,feetech]'  (0.6.1 or newer)"]))
         else:
             findings.append(Finding(Severity.OK, f"LeRobot {version} in {where}"
                                                  + ("" if rustypot == "yes" or v < (0, 7, 0) else " - but rustypot is missing")))
             if v >= (0, 7, 0) and rustypot != "yes":
                 findings.append(Finding(Severity.ERROR, "LeRobot 0.7 needs the rustypot motor driver",
-                                        fix=["pip install 'lerobot[feetech]'  (the [feetech] extra pulls it in)"]))
+                                        fix=["uv pip install 'lerobot[core_scripts,feetech]'  (the [feetech] extra pulls it in)"]))
     if not found:
         findings.append(Finding(
             Severity.INFO, "No LeRobot install found in the usual places",
-            "Looked in ~/lerobot-env, ~/.venv, conda envs named 'lerobot' and this Python.",
-            ["python3 -m venv ~/lerobot-env && source ~/lerobot-env/bin/activate && pip install 'lerobot[feetech]'"]))
+            "Looked in ~/.venvs/so101, ~/lerobot-env, ~/.venv, conda envs named 'lerobot' and this Python.",
+            ["Install it on Python 3.12: see TROUBLESHOOTING.md, step 2."]))
     return findings
 
 

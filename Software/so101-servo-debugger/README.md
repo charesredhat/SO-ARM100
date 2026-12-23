@@ -1,5 +1,10 @@
 # SO-ARM100 / SO-101 servo debugger
 
+![DANGER: do not plug in a 12 V adapter. Both arms use 5 V only.](no-12v-warning.png)
+
+All 12 servos of this arm are 7.4 V models (7 x C001, 2 x C044, 3 x C046, read from their boxes on 2026-12-23), so
+**each arm needs a 5 V supply rated 4 A or more**. Ignore any guide for the 12 V "Pro" follower.
+
 Diagnoses the two problems this arm has had: **servos that do not respond** and **small, jerky
 movements**. It checks the Linux side (permissions, ModemManager, brltty, port names), the servo
 bus (IDs, baudrates, broken cable chain), the power supply (wrong voltage, brownouts), the servo
@@ -40,7 +45,7 @@ program can hold the port.
 | 1 | `port_scanner` | Not in `dialout`; ModemManager probing `/dev/ttyACM*`; brltty rules claiming WCH (1a86) chips; WCH vendor driver (`/dev/ttyCH343USB*`); no USB device; boards sharing a serial number. Prints the `/dev/serial/by-id` / `by-path` name and a udev rule. |
 | 2 | `bus_tester` | Motors at the wrong baudrate, motors still on factory ID 1, two motors sharing an ID, nothing answering. |
 | 3 | `motor_ping` | Where the daisy chain breaks ("motors 4-6 silent" means the cable from 3 to 4), single wrong-ID motors, intermittent motors, reply times. |
-| 4 | `power_diagnostics` | 12 V adapter on 7.4 V motors (CRITICAL), 12 V motors starved on 5 V, mixed motor voltages, low supply, voltage drop along the chain, overheating, servo error flags. Tells 7.4 V from 12 V motors by `Max_Voltage_Limit`. |
+| 4 | `power_diagnostics` | Any supply above 8 V (CRITICAL), motors that are not 7.4 V models, mixed motor voltages, low supply, voltage drop along the chain, overheating, servo error flags. Tells 7.4 V from 12 V motors by `Max_Voltage_Limit`. |
 | 5 | `power_diagnostics` | Idle monitor: motors that drop out and come back. Load test: moves one joint about 13 degrees and catches brownouts (supply sagging below 4.8 V on 7.4 V motors). |
 | 6 | `motor_reset` | Sets ID and baudrate of the one connected motor, found at whatever ID/baud it has. Writes EEPROM. |
 | 7 | `motor_reset` | Writes LeRobot's settings: position mode, PID 16/0/32, gripper torque/current limits. Torque left off. |
@@ -94,7 +99,7 @@ so101-servo-debugger/
 │   ├── lerobot_env.py        LeRobot version, calibration
 │   ├── report_generator.py   Full report                 (US-006)
 │   └── cli.py                Menu                        (US-007)
-├── tests/                    Simulated bus + 25 tests
+├── tests/                    Simulated bus + 28 tests
 └── diagnostics/              Saved reports
 ```
 

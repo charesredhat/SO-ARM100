@@ -1,5 +1,7 @@
 # SO-101 servo debugger - research notes
 
+![DANGER: do not plug in a 12 V adapter. Both arms use 5 V only.](no-12v-warning.png)
+
 Updated 2026-11-11 against LeRobot `main` (0.7.x) and the SO-ARM101 research notes in this folder.
 The January 2026 version of this file had outdated import paths, a 12 V-only voltage rule and
 Python 3.10 install steps; those are corrected below.
@@ -25,8 +27,8 @@ The old `python -m lerobot.find_port`, `python -m lerobot.setup_motors` and
 
 ### Install
 ```bash
-python3 -m venv ~/lerobot-env && source ~/lerobot-env/bin/activate
-pip install 'lerobot[feetech]'          # Python 3.12+; [feetech] pulls rustypot + pyserial
+uv venv --python 3.12 ~/lerobot-env && source ~/lerobot-env/bin/activate
+uv pip install 'lerobot[core_scripts,feetech]'   # Python 3.12, not 3.14
 ```
 
 ### Python API (moved three times)
@@ -64,8 +66,8 @@ speaks the servo protocol itself instead of importing LeRobot.
 - Joint IDs and chain order: board -> 1 shoulder_pan -> 2 shoulder_lift -> 3 elbow_flex ->
   4 wrist_flex -> 5 wrist_roll -> 6 gripper. So "motors 4-6 silent" points at the 3-4 cable.
 - Follower: 6x STS3215 7.4 V 1/345 (C001). Leader: 1/191, 1/345, 1/191, 1/147, 1/147, 1/147
-  (joints 1-6). Leader always 7.4 V. Optional 12 V follower motors (C018).
-- Supply: **5 V** (4 A+ per arm) for 7.4 V motors; 12 V 5 A+ only for 12 V motors.
+  (joints 1-6). All 7.4 V.
+- Supply: **5 V** (4 A+ per arm). Never 12 V.
 - The Waveshare Bus Servo Adapter (A) passes the DC jack straight to the servos. Its USB chip is
   a WCH CH343 (`1a86:55d3`, "USB Single Serial") handled by the kernel's `cdc_acm` as
   `/dev/ttyACM*`. Jumpers must both be on B (USB).

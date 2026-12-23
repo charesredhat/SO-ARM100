@@ -1,11 +1,16 @@
 # SO-ARM101 rebuild checklist: Nobara Linux + Waveshare Bus Servo Adapter (A)
 
+![DANGER: do not plug in a 12 V adapter. Both arms use 5 V only.](no-12v-warning.png)
+
+Corrected 2026-12-23.
+
 Written 2026-11-11 against LeRobot 0.7.1 (main). Companion to
 `SO-ARM101-research-notes.md`, which has the background and sources.
 
 Your known setup: Waveshare Bus Servo Adapter (A) on both arms, Nobara
 (Fedora-based), previous LeRobot install from mid-2025 or later (the
-`lerobot-calibrate` era), motor voltage variant unknown.
+`lerobot-calibrate` era). The new motors are all 7.4 V models: 7 x C001,
+2 x C044, 3 x C046.
 
 Why mid-2025 LeRobot plus Fedora is a plausible explanation for "small jerky
 movements" on its own:
@@ -18,48 +23,23 @@ movements" on its own:
 
 ---
 
-## Step 0. Identify motors and supply BEFORE applying power
+## Step 0. Check the supply BEFORE applying power
 
-Do not plug any power into the arm until this step is done.
+**Both arms use 5 V, 4 A or more each. Never plug in 12 V.**
 
-**A. Look at the sticker on each motor.** Feetech prints the voltage on the
-label: `STS3215 7.4V` or `STS3215 12V`. The standard SO-101 kit is 7.4 V on
-both arms. The leader is always 7.4 V.
+1. Read the label on each adapter. Put any 12 V adapter away: the plug may fit.
+2. The Waveshare board does not regulate: the DC jack feeds the servos directly.
+   The "9 to 12.6 V" printed on it is for other servos. Ignore it.
+3. Take motors out of their boxes one at a time and label them:
 
-**B. Look at the power adapter(s) from the kit.** The official BOM supply is
-**5 V** with a 5.5 x 2.1 mm plug. If your adapter says 12 V and your motors
-say 7.4 V, that adapter was the problem: the Waveshare board does not
-regulate, the DC jack feeds the servo rail directly, and 7.4 V motors on
-12 V raise "Input voltage error" and stop responding.
+| Motor | Where it goes |
+|---|---|
+| C001 (1/345) | All six follower joints, and leader joint 2 |
+| C044 (1/191) | Leader joints 1 and 3 |
+| C046 (1/147) | Leader joints 4, 5 and 6 |
 
-The "9 to 12.6 V" printed on the Waveshare board is for Waveshare's own
-12 V ST3215 servos. Ignore it for 7.4 V motors.
-
-**C. Confirm from the motor itself** once a single motor is on the bus at the
-correct voltage (do this in Step 4, after IDs are set):
-
-```python
-from lerobot.robots.so_follower import SO101Follower, SO101FollowerConfig
-r = SO101Follower(SO101FollowerConfig(port="/dev/serial/by-id/XXXX", id="follower1"))
-r.connect(calibrate=False)
-for m in r.bus.motors:
-    print(m,
-          "Present_Voltage=", r.bus.read("Present_Voltage", m) / 10, "V",
-          "Max_Voltage_Limit=", r.bus.read("Max_Voltage_Limit", m) / 10, "V",
-          "Temp=", r.bus.read("Present_Temperature", m), "C")
-r.disconnect()
-```
-
-12 V motors report a Max_Voltage_Limit of 14.0 V. A limit well below that
-means a 7.4 V motor. Present_Voltage should read close to your supply.
-
-Decision:
-
-| Motor sticker | Supply to use | Notes |
-|---|---|---|
-| 7.4 V (C001/C044/C046) | 5 V, 4 A or more per arm | Official kit. Below spec torque is fine. |
-| 12 V (C018) | 12 V, 5 A or more per arm | Only if you bought the 12 V follower option. |
-| Mixed | Separate supplies per arm | Never share one supply across arms with different voltages. |
+Once a motor is powered, option 4 of the debugger in this folder shows its
+voltage without turning torque on. Connecting with LeRobot does turn it on.
 
 ---
 
@@ -97,34 +77,24 @@ If you need ModemManager for a cellular modem, use a udev ignore rule
 instead (Step 3 has the rule file).
 
 ```bash
-# 1d. Build tools and Python. Nobara ships Python 3.13, which LeRobot supports (3.12+).
-sudo dnf install -y python3 python3-devel git gcc cmake ffmpeg
-python3 --version
+# 1d. Tools. uv installs Python 3.12; LeRobot's commands crash on 3.14.
+sudo dnf install -y git uv
 ```
 
 ---
 
 ## Step 2. Fresh LeRobot environment
 
-Do not reuse the old environment. Old calibration files are deleted later
-in Step 5.
+Do not reuse the old environment.
 
 ```bash
-python3 -m venv ~/lerobot-env
-source ~/lerobot-env/bin/activate
-pip install --upgrade pip
+uv venv --python 3.12 ~/lerobot-env && source ~/lerobot-env/bin/activate
 ```
 
-Teleoperation does not need a GPU. Installing CPU-only torch first keeps the
-install small and avoids the CUDA 13 driver requirement LeRobot 0.7 added on
-Linux:
+Teleoperation does not need a GPU, so this installs the CPU build of torch:
 
 ```bash
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
-```
-
-```bash
-pip install 'lerobot[feetech]'
+uv pip install --torch-backend cpu 'lerobot[core_scripts,feetech]'
 ```
 
 ```bash
@@ -191,8 +161,8 @@ Record the follower and leader paths. Use them in every command below.
 
 ## Step 4. Motor IDs, one motor at a time
 
-Every STS3215 ships as ID 1. Duplicated IDs give exactly the "one joint
-twitches, the rest do nothing" symptom. Redo this even if you did it before.
+Every STS3215 ships as ID 1, and LeRobot refuses to connect until all six IDs
+are set.
 
 Connect the correct supply from Step 0 and USB to the follower board. Connect
 ONLY the gripper motor to the board, nothing daisy-chained behind it.
@@ -211,27 +181,24 @@ Repeat for the leader:
 lerobot-setup-motors --teleop.type=so101_leader --teleop.port=/dev/serial/by-id/LEADER
 ```
 
-If a motor answers "Input voltage error" here, stop: wrong supply (Step 0).
+LeRobot 0.7+ does not warn about a wrong supply, so check the label first (Step 0).
 If a motor is not found at all: check the 3-pin cable seating, and that the
 supply LED on the board is on.
 
-Then daisy-chain all six and run the register-read snippet from Step 0C to
+Then daisy-chain all six and run option 4 of the debugger to
 confirm all six answer with sane voltage and temperature.
 
 ---
 
 ## Step 5. Calibrate from scratch
 
-Delete every old calibration first. Stale files from the 2025 build carry
-the old offset bugs.
-
-```bash
-rm -rf ~/.cache/huggingface/lerobot/calibration/
-```
+If LeRobot offers an old calibration, type `c` and press Enter. There is no need
+to delete files.
 
 Follower, then leader. Before pressing Enter, put every joint in the MIDDLE
 of its range (the mid pose in the LeRobot video, elbow roughly 90 degrees,
-wrist roll centered). Then sweep each joint slowly to both hard limits.
+wrist roll centered). Then sweep each joint slowly to both hard limits,
+except wrist roll.
 
 ```bash
 lerobot-calibrate --robot.type=so101_follower --robot.port=/dev/serial/by-id/FOLLOWER --robot.id=follower1
@@ -273,12 +240,12 @@ blink on every move is a brownout (supply too weak).
 | Symptom | Likely cause | Check |
 |---|---|---|
 | Follower twitches then stops, repeats | Supply current too low, or USB-only power | Motor LEDs flash on movement; `Present_Voltage` sags below 4.8 V (7.4 V motors) while moving |
-| Only one joint moves, others dead | Duplicate IDs or a bad 3-pin cable | Redo Step 4; swap cables |
+| Only one joint moves, others dead | Bad 3-pin cable, or IDs not set | Redo Step 4; swap cables |
 | Works idle, breaks when several joints move | Bus errors | Run with `--fps=30`; raise `--robot.num_read_retries=5`; reseat cables; shorter USB lead |
 | Follower lags far behind leader | A clamp was set | Make sure you are not passing `--robot.max_relative_target`; if you want one, use 20 or more |
 | Joints buzz or oscillate | PID changed | Leave `--robot.position_p_coefficient` at 16 |
 | One joint grinds, moves one way only | Mechanical binding or a dying servo | Torque off, move by hand through the full range; swap in another servo |
-| "Input voltage error" | Wrong supply voltage | Step 0 |
+| "Input voltage error" (LeRobot before 0.7) | Wrong supply voltage | Step 0 |
 | Port missing or busy right after plug-in | brltty / ModemManager / dialout | Step 1 |
 | Follower stops at random after a few seconds | Old LeRobot without retries | Confirm `lerobot.__version__` is 0.7.x in the active venv |
 | Motion stepwise with cameras on, smooth without | Camera read blocking the loop | Test without cameras; use lower camera resolution/fps |
