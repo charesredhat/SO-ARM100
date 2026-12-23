@@ -14,7 +14,7 @@ from pathlib import Path
 from . import lerobot_env, port_scanner
 from .bus_tester import diagnose as diagnose_bus, scan_bus
 from .feetech import DEFAULT_BAUDRATE, FeetechBus
-from .findings import Finding, Severity, print_findings, worst
+from .findings import Finding, Severity, print_findings, print_power_warning, worst
 from .motor_ping import diagnose as diagnose_ping, ping_all, read_stress
 from .power_diagnostics import check_power, monitor
 from .settings_audit import audit
@@ -64,7 +64,8 @@ def to_markdown(sections: dict[str, list[Finding]], port: str | None) -> str:
     everything = [f for fs in sections.values() for f in fs]
     problems = sorted((f for f in everything if f.severity >= Severity.WARNING), key=lambda f: -f.severity)
     lines = [f"# SO-101 diagnostic report - {datetime.now():%Y-%m-%d %H:%M}", "",
-             f"Port: `{port or 'auto'}`  |  Overall: **{worst(everything).name}**", ""]
+             f"Port: `{port or 'auto'}`  |  Overall: **{worst(everything).name}**", "",
+             "> **DANGER: do not plug in a 12 V adapter. Both arms use 5 V only.**", ""]
     lines += ["## Fix these first", ""]
     if not problems:
         lines.append("Nothing above INFO level. If the arm still jerks, see TROUBLESHOOTING.md section 3.")
@@ -93,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", help="default: the only USB serial port found")
     parser.add_argument("--monitor", type=float, default=5.0, help="seconds to watch for drop-outs")
     args = parser.parse_args(argv)
+    print_power_warning()
     sections = run_all(args.port, args.monitor)
     for title, findings in sections.items():
         print(f"\n== {title}")

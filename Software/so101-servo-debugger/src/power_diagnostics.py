@@ -1,8 +1,8 @@
 """US-004: supply voltage, motor voltage variant, temperature, error flags, drop-outs and brownouts.
 
 The Waveshare Bus Servo Adapter does not regulate: its DC jack feeds the servos directly. So the
-voltage each servo reports is the supply voltage, and a 12 V adapter on 7.4 V motors (the standard
-SO-101 kit) gives "Input voltage error" and silent motors.
+voltage each servo reports is the supply voltage. This arm has 7.4 V motors only (C001, C044, C046),
+so both arms run on 5 V and nothing here may ever suggest 12 V.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from .so101 import JOINTS, classify_supply, joint_name
 
 TWELVE_VOLT_LIMIT = 13.0  # 12 V motors report Max_Voltage_Limit 14.0 V; 7.4 V motors well below
 BROWNOUT_7V4 = 4.8  # Present_Voltage while moving, 7.4 V motors on a 5 V supply
-BROWNOUT_12V = 10.5
+MAX_SUPPLY = 8.0  # factory over-voltage limit of the 7.4 V motors, whatever the motor itself reports
 
 
 @dataclass
@@ -75,11 +75,12 @@ def check_power(bus: FeetechBus, ids: list[int] | None = None) -> tuple[list[Mot
         findings.append(Finding(
             Severity.OK, f"{name}: {r.volts:.1f} V ({r.variant}, limits {r.min_limit:.1f}-{r.max_limit:.1f} V), "
                          f"{r.temp_c} C, {r.current_ma:.0f} mA"))
-        if r.volts > r.max_limit:
+        limit = min(r.max_limit, MAX_SUPPLY)
+        if r.volts > limit:
             findings.append(Finding(
-                Severity.CRITICAL, f"{name}: supply {r.volts:.1f} V is ABOVE this motor's {r.max_limit:.1f} V limit",
-                "This is the classic SO-101 mistake: a 12 V adapter on 7.4 V motors. The motor raises "
-                "'Input voltage error' and stops answering; long exposure can damage it.",
+                Severity.CRITICAL, f"{name}: supply {r.volts:.1f} V is ABOVE the {limit:.1f} V limit. UNPLUG THE POWER NOW",
+                "This is the classic SO-101 mistake: a 12 V adapter on 7.4 V motors. It can burn them. "
+                "LeRobot 0.7+ shows no error for it.",
                 ["Unplug the DC supply now.",
                  "Use the kit's 5 V supply (4 A or more per arm) for 7.4 V motors (C001/C044/C046).",
                  "The '9-12.6 V' printed on the Waveshare board is for Waveshare's own 12 V servos - ignore it."],
@@ -105,16 +106,16 @@ def check_power(bus: FeetechBus, ids: list[int] | None = None) -> tuple[list[Mot
         findings.append(Finding(
             Severity.ERROR, "This arm mixes 7.4 V and 12 V motors on one supply",
             ", ".join(f"ID {r.motor_id}: {r.variant}" for r in readings),
-            ["Use one motor voltage per arm, each arm on its own matching supply."]))
+            ["Stay on 5 V. Replace the 12 V motors with 7.4 V ones (C001, C044 or C046)."]))
     if supply is None:
         findings.append(Finding(Severity.WARNING, f"Supply reads {median:.1f} V, which matches no SO-101 supply type"))
     else:
         findings.append(Finding(Severity.INFO, f"Supply looks like a {supply.name} ({median:.1f} V)"))
         if supply.name == "5 V supply" and any(r.is_12v_motor for r in readings):
             findings.append(Finding(
-                Severity.WARNING, "12 V motors are running from about 5 V",
-                "They will answer but are very weak: lifts stall and the arm moves in small steps.",
-                ["Use a 12 V supply rated 5 A or more for 12 V (C018) motors."]))
+                Severity.WARNING, "Some motors report the voltage limit of a 12 V model",
+                "This arm should only have 7.4 V motors (C001, C044, C046).",
+                ["Stay on 5 V. Check the part number on those motors and replace any that is not a 7.4 V model."]))
     if max(volts) - min(volts) > 0.5:
         findings.append(Finding(
             Severity.WARNING, f"Voltage differs {max(volts) - min(volts):.1f} V along the chain",
@@ -169,9 +170,12 @@ def load_test(bus: FeetechBus, motor_id: int, steps: int = 150, seconds: float =
     """
     name = f"ID {motor_id} ({joint_name(motor_id)})"
     start = bus.read(motor_id, "Present_Position")
-    is_12v = bus.read(motor_id, "Max_Voltage_Limit") / 10 >= TWELVE_VOLT_LIMIT
-    threshold = BROWNOUT_12V if is_12v else BROWNOUT_7V4
+    threshold = BROWNOUT_7V4
     idle = bus.read(motor_id, "Present_Voltage") / 10
+    if idle > MAX_SUPPLY:
+        return [Finding(
+            Severity.CRITICAL, f"{name}: supply {idle:.1f} V is above {MAX_SUPPLY} V. UNPLUG THE POWER NOW",
+            "The load test did not run: this voltage can burn the motors.", ["Use the 5 V supply."])]
     lowest = idle
     errors: set[str] = set()
     dropouts = 0
@@ -209,7 +213,7 @@ def load_test(bus: FeetechBus, motor_id: int, steps: int = 150, seconds: float =
             Severity.CRITICAL, f"{name}: stopped answering {dropouts} times while moving",
             "The motor resets when it draws current: a brownout. This is the 'twitches, stops, twitches' "
             "behaviour of an undersized or USB-only supply.",
-            ["Use the kit's 5 V supply rated 4 A or more per arm (12 V 5 A+ for 12 V motors)."]))
+            ["Use a 5 V supply rated 4 A or more per arm. More amps, never more volts."]))
     elif lowest < threshold:
         findings.append(Finding(
             Severity.ERROR, f"{name}: supply sagged to {lowest:.1f} V (below {threshold} V) while moving",

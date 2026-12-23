@@ -104,9 +104,28 @@ class Power(unittest.TestCase):
         _, findings = check_power(bus_for(arm(volts=12.1)))
         self.assertEqual(len(titles(findings, Severity.CRITICAL)), 6)
 
-    def test_12v_motors_on_5v_are_weak(self) -> None:
+    def test_12v_is_critical_even_if_the_motor_allows_it(self) -> None:
+        _, findings = check_power(bus_for(arm(volts=12.1, twelve_volt=True)))
+        self.assertEqual(len(titles(findings, Severity.CRITICAL)), 6)
+
+    def test_never_suggests_a_12v_supply(self) -> None:
+        for volts in (4.2, 5.0, 12.1):
+            for twelve_volt in (False, True):
+                servos = arm(volts=volts, twelve_volt=twelve_volt)
+                findings = check_power(bus_for(servos))[1] + load_test(bus_for([servos[2]]), 3, seconds=0.1)
+                advice = " ".join(step for f in findings for step in f.fix)
+                self.assertNotRegex(advice, r"(?i)use a(n?) 12 V|12 V supply|12 V 5 A")
+
+    def test_load_test_refuses_to_move_on_12v(self) -> None:
+        servo = FakeServo(3, volts=12.1, twelve_volt=True)
+        transport = FakeTransport([servo])
+        findings = load_test(FeetechBus(transport, timeout=0.003), 3, seconds=0.1)
+        self.assertEqual([f.severity for f in findings], [Severity.CRITICAL])
+        self.assertFalse([w for w in transport.writes if w[4] == 0x03], "nothing may be written to the motor")
+
+    def test_unexpected_12v_motor_limit_stays_on_5v(self) -> None:
         _, findings = check_power(bus_for(arm(volts=5.0, twelve_volt=True)))
-        self.assertIn("12 V motors are running from about 5 V", titles(findings))
+        self.assertIn("Some motors report the voltage limit of a 12 V model", titles(findings))
 
     def test_mixed_motor_voltages(self) -> None:
         servos = arm(volts=5.0)

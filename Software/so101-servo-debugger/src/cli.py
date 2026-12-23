@@ -8,7 +8,7 @@ from collections.abc import Callable
 from . import lerobot_env, port_scanner
 from .bus_tester import diagnose as diagnose_bus, scan_bus
 from .feetech import DEFAULT_BAUDRATE, FeetechBus
-from .findings import Finding, Severity, print_findings
+from .findings import Finding, Severity, print_findings, print_power_warning
 from .motor_ping import diagnose as diagnose_ping, ping_all, read_stress
 from .motor_reset import SetupError, configure, set_id_and_baud
 from .power_diagnostics import check_power, load_test, monitor
@@ -87,6 +87,7 @@ def main() -> int:
     if len(ports) == 1:
         names = port_scanner.stable_names(ports[0].device)
         port = names[0] if names else ports[0].device
+    print_power_warning()
     while True:
         print(MENU.format(port=port or "not chosen"))
         try:

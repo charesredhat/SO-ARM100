@@ -1,5 +1,7 @@
 # Fixing this SO-101: servos not responding, small jerky movements
 
+![DANGER: do not plug in a 12 V adapter. Both arms use 5 V only.](no-12v-warning.png)
+
 The two problems this arm has had, what most likely caused them on this setup, and the order to
 fix them in. Each step names the debugger check that proves it is fixed. Full commands and
 background are in [SO-ARM101-Nobara-rebuild-checklist.md](SO-ARM101-Nobara-rebuild-checklist.md)
@@ -15,37 +17,35 @@ cd Software/so101-servo-debugger
 ## 1. What probably went wrong
 
 The setup: Waveshare Bus Servo Adapter (A) on both arms, Nobara (Fedora-based), a LeRobot install
-from mid-2025, motor voltage unknown. Any one of these explains both symptoms:
+from mid-2025. The new motors are all 7.4 V models; the old build's motors and adapters are unknown. Any one of these explains both symptoms:
 
 | Likely cause | Gives | Status on this PC (2026-11-11) |
 |---|---|---|
-| **12 V adapter on 7.4 V motors.** The Waveshare board does not regulate; its "9-12.6 V" print is for Waveshare's own servos. The standard kit is 7.4 V motors on a **5 V** supply. | "Input voltage error", servos stop answering | Unknown: check the motor stickers and the adapter label (step 0) |
+| **12 V adapter on 7.4 V motors.** The Waveshare board does not regulate; its "9-12.6 V" print is for Waveshare's own servos. The standard kit is 7.4 V motors on a **5 V** supply. | Servos alarm or stop answering, and can burn. LeRobot 0.7+ shows no error | New motors confirmed 7.4 V. Check the adapter labels (step 0) |
 | **Supply too weak or USB-only.** | Motor twitches, resets, twitches | Unknown: load test (step 5) |
 | **LeRobot before 0.6.0/0.6.1.** Position overflow bug; no retry after one failed bus read. | Jerks, stalls, "Failed to sync read" | No LeRobot installed now: install fresh (step 2) |
 | **Stale calibration** from that build. | Follower chases a wrong target in small steps | No calibration files now: calibrate fresh (step 8) |
 | **ModemManager** probes new `/dev/ttyACM*` for 10-30 s. | Port busy, garbage on the bus right after plug-in | **Running** |
 | **Not in `dialout`.** | "Permission denied" | **Not a member** |
 | **brltty** can claim WCH USB-serial chips. | Port vanishes after plug-in | Installed; its rules do not currently match 1a86, so low risk |
-| **Duplicate motor IDs** (every STS3215 ships as ID 1). | One joint twitches, others dead | Unknown: steps 4 and 6 |
-| **`max_relative_target` set small.** | Follower crawls and stutters | Only if you passed it: leave it off or use 20+ |
+| **Motor IDs not set** (every STS3215 ships as ID 1). | LeRobot refuses to connect | Unknown: steps 4 and 6 |
+| **`max_relative_target` set small.** | Follower crawls and stutters | Only if you passed it: leave it off or use 20+. 0 freezes the arm |
 
 ## 2. Fix it, in this order
 
-### Step 0 - Motor voltage and supply, before any power
+### Step 0 - Supply, before any power
 
-Read the sticker on a motor (`STS3215 7.4V` or `STS3215 12V`) and the label on the adapter.
+**Both arms use 5 V, 4 A or more each. Never plug in 12 V.** Read the label on each adapter, and put any 12 V
+adapter away: the plug may fit. Ignore the "9-12.6 V" print on the Waveshare board.
 
-| Motors | Use | Never |
-|---|---|---|
-| 7.4 V (C001/C044/C046) - standard kit, every leader | 5 V, 4 A or more per arm | 12 V |
-| 12 V (C018) - optional follower | 12 V, 5 A or more per arm | 5 V (works, but too weak: stepwise lifts) |
+| Motor | Where it goes |
+|---|---|
+| C001 (1/345) | All six follower joints, and leader joint 2 |
+| C044 (1/191) | Leader joints 1 and 3 |
+| C046 (1/147) | Leader joints 4, 5 and 6 |
 
-If the adapter you used was 12 V and the motors are 7.4 V, that was the fault. Power them from 5 V
-and re-test; they usually recover.
-
-**Proof:** option 4. A `CRITICAL ... ABOVE this motor's limit` line means the supply is wrong.
-The tool reads each motor's `Max_Voltage_Limit` (14 V on 12 V motors) to tell the variants apart,
-and reports "Supply looks like a 5 V supply" when it matches.
+**Proof:** option 4 reports "Supply looks like a 5 V supply". A `CRITICAL ... UNPLUG THE POWER NOW` line means
+the supply is wrong.
 
 ### Step 1 - Nobara prep (arms unplugged)
 
@@ -59,11 +59,11 @@ sudo dnf remove brltty                    # or: sudo systemctl mask --now brltty
 
 ### Step 2 - Fresh LeRobot
 
+Use Python 3.12: LeRobot's commands crash on 3.14, which current Fedora ships. `sudo dnf install uv` first.
+
 ```bash
-python3 -m venv ~/lerobot-env && source ~/lerobot-env/bin/activate
-pip install --upgrade pip
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu   # teleop needs no GPU
-pip install 'lerobot[feetech]'
+uv venv --python 3.12 ~/lerobot-env && source ~/lerobot-env/bin/activate
+uv pip install --torch-backend cpu 'lerobot[core_scripts,feetech]'   # teleop needs no GPU
 ```
 
 **Proof:** option 10 shows `LeRobot 0.7.x` with no warning (it also checks `rustypot`, which 0.7 needs).
@@ -116,14 +116,15 @@ joints it names, use a short USB cable without a hub, and re-run step 5.
 
 ### Step 8 - Calibrate from scratch
 
+If LeRobot offers an old calibration, type `c` and press Enter. There is no need to delete files.
+
 ```bash
-rm -rf ~/.cache/huggingface/lerobot/calibration/
 lerobot-calibrate --robot.type=so101_follower --robot.port=/dev/serial/by-id/FOLLOWER --robot.id=follower1
 lerobot-calibrate --teleop.type=so101_leader  --teleop.port=/dev/serial/by-id/LEADER  --teleop.id=leader1
 ```
 
 Put every joint in the middle of its range before pressing Enter (wrist roll centred), then sweep
-each joint slowly to both hard limits.
+each joint slowly to both hard limits, except wrist roll.
 
 **Proof:** option 10 shows both files with no "empty or inverted range".
 
@@ -146,14 +147,14 @@ released on exit). Close teleop before running the debugger again: only one prog
 | Symptom | Likely cause | Debugger |
 |---|---|---|
 | No motor answers at all | Supply off or wrong; board jumpers on A; cable to motor 1 | 1, 2, 4 |
-| "Input voltage error" | 12 V supply on 7.4 V motors | 4 |
-| Only one joint moves, others dead | Duplicate IDs, or a break in the chain | 2, 3 |
+| "Input voltage error" (LeRobot before 0.7) | 12 V supply on 7.4 V motors | 4 |
+| Only one joint moves, others dead | A break in the chain, or duplicate IDs | 2, 3 |
 | Joints from N onwards dead | Cable or socket between N-1 and N | 3 |
 | Twitches, stops, twitches | Brownout: supply too weak | 5 (load test) |
 | Fine idle, fails when several joints move | Bus errors, cabling, old LeRobot | 9, 10 |
 | Follower lags far behind the leader | `max_relative_target` set | (command line) |
 | Buzzing or oscillating joints | PID not 16/0/32 | 8 |
-| Slow, stepwise lifts | Low torque limit, or 12 V motors on 5 V | 8, 4 |
+| Slow, stepwise lifts | Low torque limit, or a weak supply | 8, 4 |
 | One joint grinds or moves one way only | Binding or a dying servo | Torque off, move by hand; swap the servo |
 | Gripper stiff, "Incorrect status packet" | Gripper servo burnt out (overload) | 3, 4; replace it |
 | Stepwise only with cameras on | Camera reads blocking the loop | Test without cameras |
@@ -164,7 +165,7 @@ released on exit). Close teleop before running the debugger again: only one prog
 | Message | Meaning | Fix |
 |---|---|---|
 | `There is no status packet!` | No reply from that motor | Option 3 to find which; then power, cable, ID |
-| `Input voltage error` | Supply outside the motor's limits | Step 0 |
+| `Input voltage error` | Supply outside the motor's limits. LeRobot 0.7+ no longer shows this | Step 0 |
 | `Incorrect status packet` / garbled reply | Two motors share an ID, or a dying servo | Step 4; option 2 |
 | `Failed to sync read 'Present_Position'` | A bus read failed mid-teleop | LeRobot 0.6.1+; option 9; cables |
 | `Magnitude exceeds 2047` | Wrist roll far from centre at calibration (old versions) | Centre wrist roll; LeRobot 0.7 |
